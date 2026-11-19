@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gas in a box: prototype with microscopic insets</title>
+<style>
+  :root{
+    --ink:#070a14; --panel:#0e1426; --panel2:#141c34; --line:#232d4a;
+    --text:#e8ecf8; --muted:#8e9abb; --accent:#7c8cff;
+    --cyan:#22d3ee; --yellow:#facc15; --red:#f87171; --green:#34d399;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:radial-gradient(1300px 900px at 25% 15%,#151e3d 0%,#0a0f20 45%,#05070f 100%);
+    color:var(--text);
+    font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",sans-serif;
+    font-size:14px; line-height:1.4;
+  }
+  #app{display:flex;height:100%;gap:14px;padding:14px}
+  #stageWrap{flex:1;min-width:0;display:flex;align-items:center;justify-content:center}
+  #stageBox{position:relative}
+  #stage{display:block;touch-action:none;border-radius:16px}
+  #transport{position:absolute;left:14px;bottom:14px;display:flex;gap:10px}
+  .round{
+    width:46px;height:46px;border-radius:50%;border:1px solid #33406a;background:#1a2342;color:var(--text);
+    display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s,transform .1s;
+  }
+  .round:hover{background:#243059}
+  .round:active{transform:scale(.95)}
+  .round.primary{background:var(--accent);border-color:var(--accent);color:#0a0f20}
+  .round.primary:hover{background:#98a4ff}
+  .round svg{width:20px;height:20px;fill:currentColor}
+  :focus-visible{outline:2px solid #b7c0ff;outline-offset:2px}
+
+  #panel{
+    width:300px;flex:none;background:linear-gradient(180deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:16px;padding:18px 18px 14px;overflow:auto;
+  }
+  #panel h1{font-size:19px;margin:0 0 2px;font-weight:650;letter-spacing:-.01em}
+  #panel .sub{margin:0 0 14px;color:var(--muted);font-size:12.5px}
+  section{padding:12px 0;border-top:1px solid var(--line)}
+  section h2{margin:0 0 8px;font-size:13.5px;font-weight:600;color:#c9d2ee}
+  .row{display:flex;align-items:center;gap:8px}
+  .row .unit{color:var(--muted)}
+  input[type=number]{
+    width:84px;height:34px;background:#0a1020;border:1px solid #2b375c;border-radius:8px;color:var(--text);
+    font:inherit;font-size:15px;text-align:center;padding:0 6px;
+  }
+  input[type=number]:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px rgba(124,140,255,.25)}
+  button.btn{
+    height:34px;min-width:52px;padding:0 10px;border-radius:8px;border:1px solid #33406a;background:#1a2342;
+    color:var(--text);font:inherit;cursor:pointer;
+  }
+  button.btn:hover{background:#243059}
+  .swrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  button.btn.small{height:28px;min-width:0;padding:0 10px;font-size:13px}
+  button.btn:disabled{opacity:.4;cursor:default}
+  button.btn.wide{width:100%;height:40px;margin:0 0 10px;font-weight:600;background:#222d57;border-color:#4a5aa8}
+  .hint{margin:6px 0 0;color:var(--muted);font-size:12px}
+  .readout{margin-top:8px;font-size:13px;color:#c9d2ee;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;margin:6px 0 2px;accent-color:var(--accent)}
+  #heat{
+    -webkit-appearance:none;appearance:none;height:8px;border-radius:4px;
+    background:linear-gradient(90deg,#3b82f6,#2a3350 50%,#ef4444);
+  }
+  #heat::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#f3f5ff;border:2px solid #7c8cff;cursor:grab}
+  #heat::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#f3f5ff;border:2px solid #7c8cff;cursor:grab}
+  .scale{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+
+  .switch{display:flex;align-items:center;gap:10px;margin:7px 0;cursor:pointer;position:relative;user-select:none}
+  .switch input{position:absolute;left:0;top:0;z-index:1;opacity:0;width:36px;height:20px;margin:0;cursor:pointer}
+  .track{width:36px;height:20px;border-radius:10px;background:#2a3350;position:relative;flex:none;transition:background .15s}
+  .track::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#dfe5fb;transition:transform .15s}
+  .switch input:checked + .track{background:var(--c,#7c8cff)}
+  .switch input:checked + .track::after{transform:translateX(16px)}
+  .switch input:focus-visible + .track{outline:2px solid #b7c0ff;outline-offset:2px}
+  .note{color:var(--muted);font-size:12.5px;margin:2px 0 6px}
+
+  #cCount{font-size:30px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  #cRate{color:var(--muted);font-variant-numeric:tabular-nums}
+  #counterBox.off #cCount{color:#4a5576}
+  #cMsg{color:var(--muted);font-size:12.5px;margin:4px 0 8px}
+
+  @media (max-width:900px){
+    #app{flex-direction:column;height:auto;min-height:100%}
+    #stageWrap{flex:none;width:100%}
+    #panel{width:100%}
+  }
+  @media (prefers-reduced-motion:reduce){ .track,.track::after,.round{transition:none} }
+</style>
+</head>
+<body>
+<div id="app">
+  <main id="stageWrap">
+    <div id="stageBox">
+      <canvas id="stage" role="img" aria-label="Gas container with a pressure gauge, thermometer, pump and magnified insets showing atoms"></canvas>
+      <div id="transport">
+        <button id="playBtn" class="round primary" aria-label="Pause" title="Pause (space)"></button>
+        <button id="resetBtn" class="round" aria-label="Reset" title="Reset everything">
+          <svg viewBox="0 0 24 24"><path d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/></svg>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <aside id="panel">
+    <h1>Gas in a box</h1>
+    <p class="sub">The box is empty because a real gas is invisible. Each inset simulates a magnified sample at its marked spot.</p>
+
+    <button class="btn wide" id="pauseBtn">Pause animation</button>
+
+    <section>
+      <h2>Relative particle number</h2>
+      <div class="row">
+        <button class="btn" id="nMinus" aria-label="Remove 5 from the relative particle number">−5</button>
+        <input type="number" id="nIn" min="0" max="120" step="1" aria-label="Relative particle number">
+        <button class="btn" id="nPlus" aria-label="Add 5 to the relative particle number">+5</button>
+      </div>
+      <p class="hint">Roughly the average number of atoms in the bulk inset. You can also click the pump (+5).</p>
+    </section>
+
+    <section>
+      <h2>Temperature</h2>
+      <div class="row">
+        <input type="number" id="tIn" min="20" max="800" step="1" aria-label="Temperature in kelvin">
+        <span class="unit">K</span>
+      </div>
+      <label for="heat" class="hint" style="display:block;margin-top:10px">Heat or cool (springs back to zero)</label>
+      <input type="range" id="heat" min="-1" max="1" step="0.01" value="0">
+      <div class="scale"><span>Cool</span><span>Heat</span></div>
+    </section>
+
+    <section>
+      <h2>Volume</h2>
+      <label for="vol" class="hint" style="display:block;margin:0">Container width (or drag the piston handle)</label>
+      <input type="range" id="vol" min="150" max="300" step="1" value="240">
+      <div class="readout" id="rhoRead"></div>
+    </section>
+
+    <section>
+      <h2>Insets</h2>
+      <p class="note">Bulk gas is always shown. You can also click the hollow dots on the container.</p>
+      <label class="switch" style="--c:var(--yellow)"><input type="checkbox" id="swWall"><span class="track"></span><span>At a wall</span></label>
+      <label class="switch" style="--c:var(--red)"><input type="checkbox" id="swBulb"><span class="track"></span><span>Thermometer bulb</span></label>
+      <div class="swrow"><label class="switch" style="--c:var(--green)"><input type="checkbox" id="swSensor"><span class="track"></span><span>Pressure gauge sensor</span></label>
+        <button class="btn small" id="recenter" disabled title="Put the interface in the middle of the inset at the current pressure">Recenter</button></div>
+      <label class="switch" style="--c:var(--accent)"><input type="checkbox" id="swVel"><span class="track"></span><span>Show velocity arrows</span></label>
+    </section>
+
+    <section id="counterBox" class="off">
+      <h2>Collision counter</h2>
+      <div id="cCount">0</div>
+      <div id="cRate"></div>
+      <p id="cMsg">Counts atoms hitting the wall in the “At a wall” inset. Turn that inset on to start.</p>
+      <button class="btn" id="cReset">Reset counter</button>
+    </section>
+  </aside>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  Constants and global state
+ * ------------------------------------------------------------------ */
+const TAU = Math.PI * 2;
+const LW = 1100, LHT = 760;                    // logical canvas size
+const FR = { xL: 400, xr: 720, yt: 340, yb: 520 };   // container frame
+const DEF = { N: 50, T: 300, w: 240 };        // defaults (w = container width, proportional to 2-D volume)
+const W_MIN = 150, W_MAX = 300, N_MAX = 120, T_MIN = 20, T_MAX = 800;
+
+const S = {
+  N: DEF.N, T: DEF.T, w: DEF.w,
+  playing: true, showVel: false,
+  heat: 0, count: 0, rate: 0,
+  needle: 10, pump: 0,
+  pRef: 10                   // pressure at which the sensor interface sits in the middle (set by Recenter)
+};
+
+// Inset physics (all lengths in inset pixels)
+const R   = 125;           // inset radius
+const LH  = R + 8;         // half-height of the simulated box (a little larger than the circle)
+const L   = 2 * LH;        // periodic length
+const RG  = 4.5;           // gas atom radius
+const RA  = 8.5;           // solid atom radius
+const XR  = R + 40;        // hidden thermal wall on the far side of wall-type insets
+const SIG0 = 110;          // per-component speed std dev at 300 K (px/s), the single slow-down factor
+const REF = 50;            // mean atoms in the bulk-inset circle at relative density 1 (= displayed particle number)
+const DT  = 1 / 180;       // physics step
+const SENSOR_PX_PER_ATM = 15;   // sensor interface displacement per atm of pressure change (tune here)
+
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const rnd = (a, b) => a + Math.random() * (b - a);
+const gauss = () => { let u = 0; while (!u) u = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * Math.random()); };
+const rayleigh = () => Math.sqrt(-2 * Math.log(1 - Math.random()));
+const sigma = T => SIG0 * Math.sqrt(T / 300);
+
+// Macroscopic quantities. Relative density and pressure; 10 atm at the defaults.
+const rho = () => (S.N / DEF.N) * (DEF.w / S.w);
+const pressure = () => 10 * (S.N / DEF.N) * (S.T / DEF.T) * (DEF.w / S.w);
+
+/* ------------------------------------------------------------------ *
+ *  Sprites
+ * ------------------------------------------------------------------ */
+function makeSprite(stops, size = 64) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const g = c.getContext('2d'); const r = size / 2 - 1;
+  const grad = g.createRadialGradient(size * .38, size * .33, r * .08, size / 2, size / 2, r);
+  stops.forEach(([o, col]) => grad.addColorStop(o, col));
+  g.fillStyle = grad; g.beginPath(); g.arc(size / 2, size / 2, r, 0, TAU); g.fill();
+  return c;
+}
+const SPR = {
+  gas:    makeSprite([[0,'#ece9ff'],[.35,'#8f87ff'],[1,'#3b33b9']]),
+  solid:  makeSprite([[0,'#f4f6fa'],[.4,'#a7aebd'],[1,'#4b5162']]),
+  glass:  makeSprite([[0,'#f6feff'],[.45,'#94d9ec'],[1,'#2f7f9a']]),
+  member: makeSprite([[0,'#eafff5'],[.45,'#6fe0a8'],[1,'#1f7a55']])
+};
+
+/* ------------------------------------------------------------------ *
+ *  Solid lattice: hexagonal columns, atoms jiggle about their sites.
+ *  Sites expand with T and compress with pressure.
+ * ------------------------------------------------------------------ */
+class Lattice {
+  constructor(o) {
+    this.nc = o.nc; this.nr = o.nr; this.ax = o.ax; this.ay = L / o.nr;
+    this.xs = o.xs; this.A0 = o.A0; this.irr = !!o.irr; this.anchored = !!o.anchored;
+    this.f = 1; this.X = 0; this.V = 0;
+    this.atoms = []; this.grid = [];
+    for (let i = 0; i < this.nc; i++) {
+      const col = [];
+      for (let j = 0; j < this.nr; j++) {
+        let by = -LH + (j + 0.5 + 0.5 * (i % 2)) * this.ay; if (by >= LH) by -= L;
+        const a = { i, j, by, jx: 0, r: RA, wx: rnd(9, 16), wy: rnd(9, 16), px: rnd(0, TAU), py: rnd(0, TAU),
+                    k: rnd(.75, 1.2), x: 0, y: 0, vx: 0, vy: 0 };
+        if (this.irr) { a.by += rnd(-2.5, 2.5); a.jx = rnd(-2.5, 2.5); a.r = RA * rnd(.82, 1.12); }
+        col.push(a); this.atoms.push(a);
+      }
+      this.grid.push(col);
+    }
+    this.surf = [...this.grid[this.nc - 1], ...this.grid[this.nc - 2]];
+  }
+  colX(i) {
+    return this.anchored
+      ? this.xs - (this.nc - 1) * this.ax + i * this.ax * this.f
+      : this.xs + this.X + (i - (this.nc - 1)) * this.ax * this.f;
+  }
+  surfX() { return this.colX(this.nc - 1); }
+  amp() { return this.A0 * Math.sqrt(S.T / 300); }
+  setF(dt) {
+    const target = 1 + 0.05 * (S.T - 300) / 300 - Math.min(0.06, 0.003 * pressure());
+    this.f += (target - this.f) * Math.min(1, dt * 4);
+  }
+  upd(a, t, amp) {
+    const A = amp * a.k, ux = a.wx * t + a.px, uy = a.wy * t + a.py;
+    a.x = this.colX(a.i) + a.jx + A * Math.cos(ux);
+    a.y = a.by + A * Math.cos(uy);
+    a.vx = -A * a.wx * Math.sin(ux) + this.V;
+    a.vy = -A * a.wy * Math.sin(uy);
+  }
+  // Pressure-gauge sensor: the whole slab slides so that the gas/solid interface follows the macro pressure.
+  // Higher pressure pushes the interface into the solid (to the left in local coordinates), lower pressure lets it retreat.
+  targetX() {
+    return clamp(-SENSOR_PX_PER_ATM * (pressure() - S.pRef), -165, 140);   // linear in pressure, like the needle; beyond +-125 it is out of the viewport
+  }
+  membrane(dt) {
+    const vmax = 0.5 * Math.SQRT2 * sigma(S.T);                  // half the rms atom speed
+    this.V = clamp((this.targetX() - this.X) / 0.5, -vmax, vmax); // 0.5 s lag, speed-limited
+    this.X += this.V * dt;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Inset: an independent small simulation seeded by (density, T)
+ * ------------------------------------------------------------------ */
+class Inset {
+  constructor(c) {
+    Object.assign(this, c);
+    this.active = false; this.parts = []; this.t = 0; this.timer = 0; this.hits = 0;
+    this.makeLat();
+  }
+  makeLat() {
+    if (this.kind === 'wall')        this.lat = new Lattice({ nc: 9, nr: 15, ax: 15.5, xs: -20, A0: 2.0, anchored: true });
+    else if (this.kind === 'bulb')   this.lat = new Lattice({ nc: 8, nr: 15, ax: 15.5, xs: -34, A0: 2.6, anchored: true, irr: true });
+    else if (this.kind === 'sensor') this.lat = new Lattice({ nc: 20, nr: 15, ax: 15.5, xs: 0, A0: 1.8, anchored: false });
+    else this.lat = null;
+  }
+  xmin() { return this.lat ? this.lat.surfX() + RA + RG + 1 : -LH; }
+  xmax() { return this.kind === 'bulk' ? LH : XR; }
+  target() {
+    const xs = this.kind === 'sensor' ? this.lat.surfX() : this.lat ? this.lat.xs : 0;
+    const area = this.kind === 'bulk' ? L * L : Math.max(0, XR - (xs + RA + RG)) * L;
+    return Math.round(rho() * REF / (Math.PI * R * R) * area);
+  }
+  init() {
+    this.t = 0; this.parts = []; this.hits = 0; this.sweep = 0; this.makeLat();
+    if (this.kind === 'sensor') this.lat.X = this.lat.targetX();
+    const n = this.target();
+    for (let k = 0; k < n; k++) this.spawn(false);
+  }
+  overlaps(x, y) {
+    const d2min = (2 * RG + 0.5) ** 2, per = this.kind === 'bulk';
+    for (const p of this.parts) {
+      let dx = x - p.x, dy = y - p.y;
+      if (per) dx -= L * Math.round(dx / L);
+      dy -= L * Math.round(dy / L);
+      if (dx * dx + dy * dy < d2min) return true;
+    }
+    return false;
+  }
+  spawn(hidden) {
+    const sig = sigma(S.T), x0 = this.xmin(), x1 = this.xmax();
+    for (let k = 0; k < 120; k++) {
+      const x = rnd(x0, x1), y = rnd(-LH, LH);
+      if (hidden && k < 80 && x * x + y * y < (R + RG + 2) ** 2) continue;
+      if (this.overlaps(x, y)) continue;
+      this.parts.push({ x, y, vx: gauss() * sig, vy: gauss() * sig });
+      return;
+    }
+  }
+  remove() {
+    const out = [];
+    this.parts.forEach((p, i) => { if (p.x * p.x + p.y * p.y > (R + RG) ** 2) out.push(i); });
+    const i = out.length ? out[(Math.random() * out.length) | 0] : (Math.random() * this.parts.length) | 0;
+    this.parts.splice(i, 1);
+  }
+  scaleV(f) { for (const p of this.parts) { p.vx *= f; p.vy *= f; } }
+
+  step(dt) {
+    this.t += dt;
+    const lat = this.lat, per = this.kind === 'bulk', sig = sigma(S.T);
+    if (lat) lat.setF(dt);
+    for (const p of this.parts) {
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y >= LH) p.y -= L; else if (p.y < -LH) p.y += L;
+      if (per) { if (p.x >= LH) p.x -= L; else if (p.x < -LH) p.x += L; }
+      else if (p.x > XR) { p.x = XR; p.vx = -rayleigh() * sig; p.vy = gauss() * sig; }   // hidden thermal wall
+    }
+    this.pairs();
+    // weak thermostat: a small sample would otherwise drift away from the chosen T
+    const n = this.parts.length;
+    if (n > 3) {
+      let ke = 0; for (const p of this.parts) ke += p.vx * p.vx + p.vy * p.vy;
+      ke /= 2 * n;
+      const lam = Math.sqrt(1 + (dt / 2.5) * (sig * sig / ke - 1));
+      this.scaleV(lam);
+    }
+    if (lat) { this.collideLattice(); if (this.kind === 'sensor') lat.membrane(dt); }
+    this.timer += dt;
+    if (this.timer >= 0.035) {
+      this.timer = 0;
+      const n = this.target();
+      const diff = n - this.parts.length, k = Math.min(3, Math.abs(diff) > 4 ? 3 : 1);
+      for (let q = 0; q < k && q < Math.abs(diff); q++) { if (diff > 0) this.spawn(true); else this.remove(); }
+    }
+  }
+
+  moveInterface(dt) {
+    const lat = this.lat, x0 = lat.X;
+    lat.membrane(dt);
+    const dxs = lat.X - x0;
+    this.sweep += rho() * REF / (Math.PI * R * R) * L * (-dxs);   // atoms uncovered (+) or swallowed (-) this step
+    const sx = lat.surfX(), sig = sigma(S.T);
+    let guard = 0;
+    while (this.sweep >= 1 && guard++ < 20) {
+      this.sweep -= 1;
+      for (let k = 0; k < 12; k++) {
+        const x = sx + RA + RG + 1 + rnd(0, 6), y = rnd(-LH, LH);
+        if (x > XR) break;
+        let hit = false;
+        for (const a of lat.surf) {
+          let dy = y - a.y; dy -= L * Math.round(dy / L);
+          const dx = x - (a.x + dxs);
+          if (dx * dx + dy * dy < (a.r + RG) ** 2) { hit = true; break; }
+        }
+        if (hit || this.overlaps(x, y)) continue;
+        this.parts.push({ x, y, vx: gauss() * sig, vy: gauss() * sig });
+        break;
+      }
+    }
+    while (this.sweep <= -1 && guard++ < 40) {
+      this.sweep += 1;
+      let m = -1, mx = Infinity;
+      this.parts.forEach((p, i) => { if (p.x < mx) { mx = p.x; m = i; } });
+      if (m >= 0) this.parts.splice(m, 1);
+    }
+  }
+
+  pairs() {
+    const P = this.parts, n = P.length;
+    if (n < 2) return;
+    const per = this.kind === 'bulk', D = 2 * RG, D2 = D * D;
+    const NY = 29, cs = L / NY, X0 = -LH - 30;
+    const NX = per ? NY : Math.ceil((XR + 10 - X0) / cs);
+    if (!this.head || this.head.length !== NX * NY) this.head = new Int32Array(NX * NY);
+    if (!this.nxt || this.nxt.length < n) this.nxt = new Int32Array(n + 256);
+    const head = this.head, nxt = this.nxt; head.fill(-1);
+    const cellX = new Int32Array(n), cellY = new Int32Array(n);
+    for (let i = 0; i < n; i++) {
+      const p = P[i];
+      let cx = per ? Math.floor((p.x + LH) / cs) : Math.floor((p.x - X0) / cs);
+      let cy = Math.floor((p.y + LH) / cs);
+      cx = per ? ((cx % NX) + NX) % NX : Math.min(NX - 1, Math.max(0, cx));
+      cy = ((cy % NY) + NY) % NY;
+      cellX[i] = cx; cellY[i] = cy;
+      const c = cx * NY + cy; nxt[i] = head[c]; head[c] = i;
+    }
+    for (let i = 0; i < n; i++) {
+      const a = P[i];
+      for (let ox = -1; ox <= 1; ox++) {
+        let cx = cellX[i] + ox;
+        if (per) cx = (cx + NX) % NX; else if (cx < 0 || cx >= NX) continue;
+        for (let oy = -1; oy <= 1; oy++) {
+          const cy = (cellY[i] + oy + NY) % NY;
+          for (let j = head[cx * NY + cy]; j !== -1; j = nxt[j]) {
+            if (j <= i) continue;
+            const b = P[j];
+            let dx = a.x - b.x, dy = a.y - b.y;
+            if (per) dx -= L * Math.round(dx / L);
+            dy -= L * Math.round(dy / L);
+            const d2 = dx * dx + dy * dy;
+            if (d2 < D2 && d2 > 1e-9) {
+              const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+              const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+              if (vn < 0) { a.vx -= vn * nx; a.vy -= vn * ny; b.vx += vn * nx; b.vy += vn * ny; }
+              const ov = (D - d) / 2;
+              a.x += nx * ov; a.y += ny * ov; b.x -= nx * ov; b.y -= ny * ov;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  collideLattice() {
+    const lat = this.lat, amp = lat.amp(), sx = lat.surfX();
+    for (const a of lat.surf) lat.upd(a, this.t, amp);
+    for (const p of this.parts) {
+      if (p.x > sx + RA + RG + 14) continue;
+      for (const a of lat.surf) {
+        let dy = p.y - a.y; dy -= L * Math.round(dy / L);
+        const dx = p.x - a.x, rr = a.r + RG, d2 = dx * dx + dy * dy;
+        if (d2 < rr * rr && d2 > 1e-9) {
+          const d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+          const vrel = (p.vx - a.vx) * nx + (p.vy - a.vy) * ny;
+          if (vrel < 0) {
+            p.vx -= 2 * vrel * nx; p.vy -= 2 * vrel * ny;
+            this.hits++;
+          }
+          p.x += (rr - d) * nx; p.y += (rr - d) * ny;
+        }
+      }
+      if (p.x < sx - lat.ax * 0.7) { p.x = sx + RA + RG; p.vx = Math.abs(p.vx); }
+    }
+  }
+
+  /* ---------------- drawing ---------------- */
+  draw(ctx) {
+    const C = this.color;
+    ctx.save(); ctx.translate(this.cx, this.cy);
+    ctx.beginPath(); ctx.arc(0, 0, R + 3, 0, TAU); ctx.strokeStyle = C + '30'; ctx.lineWidth = 14; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.clip();
+    const bg = ctx.createRadialGradient(-R * .3, -R * .4, 10, 0, 0, R * 1.15);
+    bg.addColorStop(0, '#16203f'); bg.addColorStop(1, '#070b1b');
+    ctx.fillStyle = bg; ctx.fillRect(-R, -R, 2 * R, 2 * R);
+    ctx.rotate(this.theta);
+    if (this.lat) this.drawLattice(ctx);
+    this.drawGas(ctx);
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.strokeStyle = C; ctx.lineWidth = 4; ctx.stroke();
+    ctx.restore();
+
+    // label pill (always upright)
+    ctx.font = '600 15px Inter, "Segoe UI", system-ui, sans-serif';
+    const tw = ctx.measureText(this.label).width, lx = this.cx, ly = this.cy - R - 17;
+    ctx.fillStyle = 'rgba(10,15,32,.9)'; rr(ctx, lx - tw / 2 - 11, ly - 12, tw + 22, 24, 12); ctx.fill();
+    ctx.strokeStyle = C; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#f2f5ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(this.label, lx, ly + 1);
+  }
+
+  drawGas(ctx) {
+    const d = RG * 2;
+    for (const p of this.parts) ctx.drawImage(SPR.gas, p.x - RG, p.y - RG, d, d);
+    if (S.showVel) {
+      ctx.strokeStyle = 'rgba(180,194,255,.8)'; ctx.lineWidth = 1.3; ctx.beginPath();
+      for (const p of this.parts) {
+        const ex = p.x + p.vx * .22, ey = p.y + p.vy * .22, ang = Math.atan2(p.vy, p.vx);
+        ctx.moveTo(p.x, p.y); ctx.lineTo(ex, ey);
+        ctx.moveTo(ex, ey); ctx.lineTo(ex - 4.5 * Math.cos(ang - .5), ey - 4.5 * Math.sin(ang - .5));
+        ctx.moveTo(ex, ey); ctx.lineTo(ex - 4.5 * Math.cos(ang + .5), ey - 4.5 * Math.sin(ang + .5));
+      }
+      ctx.stroke();
+    }
+  }
+
+  drawLattice(ctx) {
+    const lat = this.lat, amp = lat.amp();
+    for (const a of lat.atoms) lat.upd(a, this.t, amp);
+    const spr = this.kind === 'bulb' ? SPR.glass : this.kind === 'sensor' ? SPR.member : SPR.solid;
+    const back = this.kind === 'bulb' ? 'rgba(120,200,225,.16)' : this.kind === 'sensor' ? 'rgba(80,200,150,.20)' : 'rgba(150,160,185,.18)';
+    const bond = this.kind === 'bulb' ? 'rgba(170,230,245,.28)' : this.kind === 'sensor' ? 'rgba(160,255,210,.35)' : 'rgba(210,215,230,.25)';
+    const sxm = lat.colX(lat.nc - 2);
+
+    if (this.kind === 'sensor') {
+      const xb = lat.colX(0) - RA;
+      ctx.fillStyle = back; ctx.fillRect(xb, -LH - 4, sxm - xb, L + 8);
+    } else {
+      ctx.fillStyle = back; ctx.fillRect(-R - 90, -LH - 4, sxm + R + 90, L + 8);
+    }
+
+    ctx.strokeStyle = bond; ctx.lineWidth = 1.6; ctx.beginPath();
+    const g = lat.grid, nr = lat.nr, lim = 2.5 * lat.ay;
+    const link = (a, b) => { if (Math.abs(a.y - b.y) > lim) return; ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); };
+    for (let i = 0; i < lat.nc; i++) for (let j = 0; j < nr; j++) {
+      const a = g[i][j];
+      link(a, g[i][(j + 1) % nr]);
+      if (i + 1 < lat.nc) {
+        link(a, g[i + 1][j]);
+        link(a, g[i + 1][i % 2 === 0 ? (j - 1 + nr) % nr : (j + 1) % nr]);
+      }
+    }
+    ctx.stroke();
+
+    for (const a of lat.atoms) {
+      const r = a.r, d = 2 * r;
+      ctx.drawImage(spr, a.x - r, a.y - r, d, d);
+      if (a.y > LH - r) ctx.drawImage(spr, a.x - r, a.y - L - r, d, d);
+      else if (a.y < -LH + r) ctx.drawImage(spr, a.x - r, a.y + L - r, d, d);
+    }
+  }
+}
+
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+
+/* ------------------------------------------------------------------ *
+ *  The four insets (placed around the container, as in the draft)
+ * ------------------------------------------------------------------ */
+const insets = {
+  bulk:   new Inset({ kind: 'bulk',   cx: 170, cy: 170, theta: 0,            color: '#22d3ee', label: 'Bulk gas',          dot: [650, 468] }),
+  wall:   new Inset({ kind: 'wall',   cx: 205, cy: 615, theta: -Math.PI / 2, color: '#facc15', label: 'At a wall',         dot: [625, FR.yb] }),
+  bulb:   new Inset({ kind: 'bulb',   cx: 940, cy: 158, theta: 0,            color: '#f87171', label: 'Thermometer bulb',  dot: [FR.xr - 112, 385] }),
+  sensor: new Inset({ kind: 'sensor', cx: 965, cy: 515, theta: -Math.PI / 2, color: '#34d399', label: 'Pressure gauge sensor', dot: [790, 604] })
+};
+insets.bulk.active = true;
+const insetList = Object.values(insets);
+
+/* ------------------------------------------------------------------ *
+ *  Canvas and drawing of the macroscopic apparatus
+ * ------------------------------------------------------------------ */
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const box = document.getElementById('stageBox');
+const wrap = document.getElementById('stageWrap');
+let scale = 1;
+
+function fit() {
+  const aw = wrap.clientWidth, ah = wrap.clientHeight;
+  let w = narrow() ? aw : Math.min(aw, ah * LW / LHT);
+  w = Math.max(320, w);
+  const h = w * LHT / LW, dpr = window.devicePixelRatio || 1;
+  box.style.width = w + 'px'; box.style.height = h + 'px';
+  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  scale = canvas.width / LW;
+}
+function narrow() { return window.innerWidth <= 900; }
+
+const FONT = 'Inter, "Segoe UI", system-ui, sans-serif';
+
+function drawContainer() {
+  const xl = FR.xr - S.w, { xL, xr, yt, yb } = FR;
+  ctx.save();
+  rr(ctx, xL, yt, xr - xL, yb - yt, 10); ctx.clip();
+  // region outside the piston (not gas)
+  ctx.fillStyle = '#0b1124'; ctx.fillRect(xL, yt, xl - xL, yb - yt);
+  ctx.save(); ctx.beginPath(); ctx.rect(xL, yt, xl - xL, yb - yt); ctx.clip();
+  ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = xL - 200; x < xl; x += 14) { ctx.moveTo(x, yb); ctx.lineTo(x + (yb - yt), yt); }
+  ctx.stroke(); ctx.restore();
+  // gas region is empty glass; a gas is colourless
+  const g = ctx.createLinearGradient(0, yt, 0, yb);
+  g.addColorStop(0, 'rgba(150,175,255,.14)'); g.addColorStop(1, 'rgba(150,175,255,.05)');
+  ctx.fillStyle = g; ctx.fillRect(xl, yt, xr - xl, yb - yt);
+  ctx.restore();
+
+  // frame
+  ctx.strokeStyle = '#c4cde6'; ctx.lineWidth = 5; rr(ctx, xL, yt, xr - xL, yb - yt, 10); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1.5; rr(ctx, xL + 6, yt + 6, xr - xL - 12, yb - yt - 12, 6); ctx.stroke();
+
+  // piston plate, rod, handle
+  const pg = ctx.createLinearGradient(xl - 16, 0, xl, 0); pg.addColorStop(0, '#6c7699'); pg.addColorStop(1, '#a7b0cc');
+  ctx.fillStyle = pg; rr(ctx, xl - 16, yt + 3, 16, yb - yt - 6, 3); ctx.fill();
+  ctx.fillStyle = '#2d3652'; rr(ctx, xL - 8, 414, 16, 32, 3); ctx.fill();
+  ctx.strokeStyle = '#98a2bf'; ctx.lineWidth = 8; ctx.lineCap = 'butt';
+  ctx.beginPath(); ctx.moveTo(xl - 16, 430); ctx.lineTo(352, 430); ctx.stroke();
+  ctx.fillStyle = '#5b6bff'; rr(ctx, 322, 408, 34, 44, 9); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2;
+  for (const x of [333, 339, 345]) { ctx.beginPath(); ctx.moveTo(x, 418); ctx.lineTo(x, 442); ctx.stroke(); }
+  ctx.fillStyle = '#7d89a8'; ctx.font = `500 12.5px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('Drag to change volume', 339, 396);
+}
+
+function drawThermometer() {
+  const x = FR.xr - 125, yTop = 262, yB = 385, rb = 13, tw = 11, span = yB - yTop - 12;
+  // seal through the top wall
+  ctx.fillStyle = '#59627f'; rr(ctx, x - 10, FR.yt - 4, 20, 9, 3); ctx.fill();
+  ctx.fillStyle = 'rgba(200,215,255,.10)'; ctx.strokeStyle = 'rgba(214,224,255,.75)'; ctx.lineWidth = 2;
+  rr(ctx, x - tw / 2, yTop, tw, yB - yTop, tw / 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, yB, rb, 0, TAU); ctx.fill(); ctx.stroke();
+  const frac = clamp(S.T / T_MAX, 0, 1), yL = yB - span * frac - 2;
+  ctx.fillStyle = '#ef4444';
+  ctx.beginPath(); ctx.arc(x, yB, rb - 3, 0, TAU); ctx.fill();
+  ctx.fillRect(x - 2.5, yL, 5, yB - yL);
+  ctx.strokeStyle = 'rgba(214,224,255,.5)'; ctx.lineWidth = 1;
+  for (let k = 1; k <= 8; k++) {
+    const y = yB - span * (k * 100 / T_MAX) - 2, len = k % 2 ? 4 : 7;
+    ctx.beginPath(); ctx.moveTo(x - tw / 2 - 2, y); ctx.lineTo(x - tw / 2 - 2 - len, y); ctx.stroke();
+  }
+  const txt = Math.round(S.T) + ' K';
+  ctx.font = `600 14px ${FONT}`; const tw2 = ctx.measureText(txt).width;
+  ctx.fillStyle = 'rgba(10,15,32,.92)'; rr(ctx, x - tw2 / 2 - 10, yTop - 34, tw2 + 20, 24, 8); ctx.fill();
+  ctx.strokeStyle = '#33406a'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#f2f5ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, yTop - 21);
+}
+
+function drawGauge() {
+  const cx = 790, cy = 604, r = 56, vmax = 50, P = S.needle;
+  ctx.fillStyle = '#131b36'; ctx.fillRect(FR.xr - 3.5, 493, 7, 14);          // open port in the wall
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#59627f'; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.moveTo(FR.xr, 500); ctx.lineTo(cx, 500); ctx.lineTo(cx, cy - r + 2); ctx.stroke();
+  ctx.strokeStyle = '#0a0e1c'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(FR.xr, 500); ctx.lineTo(cx, 500); ctx.lineTo(cx, cy - r + 2); ctx.stroke();
+  ctx.lineCap = 'butt';
+  const fg = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, r + 6);
+  fg.addColorStop(0, '#1b2546'); fg.addColorStop(1, '#0b1124');
+  ctx.beginPath(); ctx.arc(cx, cy, r + 5, 0, TAU); ctx.fillStyle = '#9aa5c6'; ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.fillStyle = fg; ctx.fill();
+  const ang = v => (135 + 270 * clamp(v, 0, vmax) / vmax) * Math.PI / 180;
+  for (let v = 0; v <= vmax; v += 5) {
+    const a = ang(v), major = v % 10 === 0, r1 = r - 3, r2 = r - (major ? 10 : 7);
+    ctx.strokeStyle = v >= 40 ? '#f87171' : '#c9d2ee'; ctx.lineWidth = major ? 2 : 1;
+    ctx.beginPath(); ctx.moveTo(cx + r1 * Math.cos(a), cy + r1 * Math.sin(a)); ctx.lineTo(cx + r2 * Math.cos(a), cy + r2 * Math.sin(a)); ctx.stroke();
+    if (major) {
+      ctx.fillStyle = '#aeb9da'; ctx.font = `500 10px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(v), cx + (r - 21) * Math.cos(a), cy + (r - 21) * Math.sin(a));
+    }
+  }
+  ctx.fillStyle = '#8e9abb'; ctx.font = `500 10.5px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('Pressure', cx, cy - 15);
+  ctx.fillStyle = '#f2f5ff'; ctx.font = `600 12.5px ${FONT}`;
+  ctx.fillText(pressure().toFixed(1) + ' atm', cx, cy + 36);
+  const a = ang(P);
+  ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(cx - 6 * Math.cos(a), cy - 6 * Math.sin(a)); ctx.lineTo(cx + (r - 9) * Math.cos(a), cy + (r - 9) * Math.sin(a)); ctx.stroke();
+  ctx.fillStyle = '#ff5a5a'; ctx.beginPath(); ctx.arc(cx, cy, 3.6, 0, TAU); ctx.fill(); ctx.lineCap = 'butt';
+}
+
+function drawPump() {
+  const hy = 584 + 34 * S.pump;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#59627f'; ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.moveTo(690, FR.yb); ctx.lineTo(690, 640); ctx.bezierCurveTo(690, 676, 670, 684, 658, 684); ctx.stroke();
+  ctx.strokeStyle = '#0a0e1c'; ctx.lineWidth = 3.5;
+  ctx.beginPath(); ctx.moveTo(690, FR.yb); ctx.lineTo(690, 640); ctx.bezierCurveTo(690, 676, 670, 684, 658, 684); ctx.stroke();
+  ctx.lineCap = 'butt';
+  ctx.fillStyle = '#2b3556'; rr(ctx, 604, 704, 72, 12, 5); ctx.fill();
+  ctx.strokeStyle = '#8f9bbd'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(640, hy); ctx.lineTo(640, 640); ctx.stroke();
+  ctx.fillStyle = '#7c8cff'; rr(ctx, 622, 624, 36, 82, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.18)'; rr(ctx, 628, 632, 8, 66, 4); ctx.fill();
+  ctx.fillStyle = '#e8ecf8'; rr(ctx, 610, hy - 7, 60, 14, 7); ctx.fill();
+  ctx.fillStyle = '#7d89a8'; ctx.font = `500 12.5px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('Pump: click to add 5', 640, 740);
+}
+
+function drawCone(ins) {
+  const [dx, dy] = ins.dot;
+  const vx = dx - ins.cx, vy = dy - ins.cy, d = Math.hypot(vx, vy), ux = vx / d, uy = vy / d, px = -uy, py = ux, ph = 0.3;
+  const e1x = ins.cx + R * (Math.cos(ph) * ux + Math.sin(ph) * px), e1y = ins.cy + R * (Math.cos(ph) * uy + Math.sin(ph) * py);
+  const e2x = ins.cx + R * (Math.cos(ph) * ux - Math.sin(ph) * px), e2y = ins.cy + R * (Math.cos(ph) * uy - Math.sin(ph) * py);
+  const g = ctx.createLinearGradient(dx, dy, ins.cx + ux * R, ins.cy + uy * R);
+  g.addColorStop(0, ins.color + '70'); g.addColorStop(1, ins.color + '14');
+  ctx.beginPath(); ctx.moveTo(dx, dy); ctx.lineTo(e1x, e1y); ctx.lineTo(e2x, e2y); ctx.closePath();
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = ins.color + 'b0'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(e1x, e1y); ctx.lineTo(dx, dy); ctx.lineTo(e2x, e2y); ctx.stroke();
+}
+
+function drawDot(ins) {
+  const [x, y] = ins.dot;
+  if (ins.active) {
+    ctx.beginPath(); ctx.arc(x, y, 8, 0, TAU); ctx.fillStyle = ins.color + '40'; ctx.fill();
+    ctx.beginPath(); ctx.arc(x, y, 4.5, 0, TAU); ctx.fillStyle = ins.color; ctx.fill();
+    ctx.strokeStyle = '#0a0f20'; ctx.lineWidth = 1.5; ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(x, y, 8, 0, TAU); ctx.fillStyle = 'rgba(8,12,26,.7)'; ctx.fill();
+    ctx.strokeStyle = ins.color; ctx.lineWidth = 2; ctx.stroke();
+  }
+}
+
+function render() {
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, LW, LHT);
+  drawContainer(); drawThermometer(); drawGauge(); drawPump();
+  for (const ins of insetList) if (ins.active) drawCone(ins);
+  for (const ins of insetList) if (ins.active) ins.draw(ctx);
+  for (const ins of insetList) drawDot(ins);
+  if (!S.playing) {
+    ctx.font = `600 14px ${FONT}`; const t = 'Paused', w = ctx.measureText(t).width + 26;
+    ctx.fillStyle = 'rgba(10,15,32,.92)'; rr(ctx, 560 - w / 2, 22, w, 28, 14); ctx.fill();
+    ctx.strokeStyle = '#7c8cff'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.fillStyle = '#f2f5ff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, 560, 37);
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Controls
+ * ------------------------------------------------------------------ */
+const $ = id => document.getElementById(id);
+const nIn = $('nIn'), tIn = $('tIn'), vol = $('vol'), heat = $('heat');
+const cCount = $('cCount'), cRate = $('cRate'), cMsg = $('cMsg'), counterBox = $('counterBox');
+const sw = { wall: $('swWall'), bulb: $('swBulb'), sensor: $('swSensor') };
+
+function setN(n) { S.N = clamp(Math.round(n), 0, N_MAX); nIn.value = S.N; readouts(); }
+function setT(T) {
+  T = clamp(T, T_MIN, T_MAX);
+  const f = Math.sqrt(T / S.T);
+  if (f !== 1) for (const ins of insetList) ins.scaleV(f);     // inset gases heat or cool at once
+  S.T = T;
+  if (document.activeElement !== tIn) tIn.value = Math.round(T);
+}
+function setW(w) { S.w = clamp(w, W_MIN, W_MAX); vol.value = S.w; readouts(); }
+function readouts() { $('rhoRead').textContent = `n/V (relative) = ${rho().toFixed(2)}`; }
+function setInset(name, on) {
+  const ins = insets[name]; if (ins.active === on) return;
+  ins.active = on; sw[name].checked = on;
+  if (on) ins.init();
+  if (name === 'sensor') $('recenter').disabled = !on;
+  if (name === 'wall') counterUI();
+}
+function counterUI() {
+  const on = insets.wall.active;
+  counterBox.classList.toggle('off', !on);
+  cCount.textContent = S.count.toLocaleString();
+  cRate.textContent = on ? `about ${Math.round(S.rate)} per second` : '';
+  cMsg.style.display = on ? 'none' : 'block';
+}
+function pump() { setN(S.N + 5); S.pump = 1; }
+
+nIn.addEventListener('input', () => { const v = parseFloat(nIn.value); if (isFinite(v)) { S.N = clamp(Math.round(v), 0, N_MAX); readouts(); } });
+nIn.addEventListener('change', () => setN(parseFloat(nIn.value) || 0));
+$('nPlus').addEventListener('click', () => setN(S.N + 5));
+$('nMinus').addEventListener('click', () => setN(S.N - 5));
+tIn.addEventListener('input', () => { const v = parseFloat(tIn.value); if (isFinite(v) && v >= T_MIN && v <= T_MAX) setT(v); });
+tIn.addEventListener('change', () => { setT(parseFloat(tIn.value) || S.T); tIn.value = Math.round(S.T); });
+vol.addEventListener('input', () => setW(parseFloat(vol.value)));
+heat.addEventListener('input', () => { S.heat = parseFloat(heat.value); });
+const heatOff = () => { S.heat = 0; heat.value = 0; };
+['pointerup', 'pointercancel', 'blur', 'keyup', 'touchend'].forEach(ev => heat.addEventListener(ev, heatOff));
+sw.wall.addEventListener('change', () => setInset('wall', sw.wall.checked));
+sw.bulb.addEventListener('change', () => setInset('bulb', sw.bulb.checked));
+sw.sensor.addEventListener('change', () => setInset('sensor', sw.sensor.checked));
+$('swVel').addEventListener('change', e => { S.showVel = e.target.checked; });
+$('recenter').addEventListener('click', () => { S.pRef = Math.max(pressure(), 1e-6); const l = insets.sensor.lat; l.X = 0; l.V = 0; });
+$('cReset').addEventListener('click', () => { S.count = 0; S.rate = 0; bins.length = 0; counterUI(); });
+
+const playBtn = $('playBtn');
+const ICON_PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>';
+const ICON_PLAY = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+function setPlaying(p) {
+  S.playing = p; $('pauseBtn').textContent = p ? 'Pause animation' : 'Resume animation'; playBtn.innerHTML = p ? ICON_PAUSE : ICON_PLAY;
+  playBtn.setAttribute('aria-label', p ? 'Pause' : 'Play'); playBtn.title = (p ? 'Pause' : 'Play') + ' (space)';
+}
+playBtn.addEventListener('click', () => setPlaying(!S.playing));
+$('pauseBtn').addEventListener('click', () => setPlaying(!S.playing));
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !['INPUT', 'BUTTON', 'TEXTAREA'].includes(document.activeElement.tagName)) { e.preventDefault(); setPlaying(!S.playing); }
+});
+
+function resetAll() {
+  S.N = DEF.N; S.T = DEF.T; S.w = DEF.w; S.heat = 0; S.count = 0; S.rate = 0; S.pump = 0; bins.length = 0;
+  nIn.value = S.N; tIn.value = S.T; vol.value = S.w; heat.value = 0;
+  readouts(); counterUI();
+  S.pRef = pressure();
+  for (const ins of insetList) if (ins.active) ins.init();
+  S.needle = pressure();
+}
+$('resetBtn').addEventListener('click', resetAll);
+
+/* ---- pointer interaction on the canvas ---- */
+function lp(ev) { const r = canvas.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width * LW, y: (ev.clientY - r.top) / r.height * LHT }; }
+const hitPiston = p => { const xl = FR.xr - S.w; return (p.x >= 322 && p.x <= xl && p.y >= 406 && p.y <= 454) || (p.x >= xl - 20 && p.x <= xl + 4 && p.y >= FR.yt && p.y <= FR.yb); };
+const hitPump = p => p.x >= 600 && p.x <= 700 && p.y >= 570 && p.y <= 718;
+const hitDot = p => ['wall', 'bulb', 'sensor'].find(k => Math.hypot(p.x - insets[k].dot[0], p.y - insets[k].dot[1]) < 16);
+let drag = null;
+canvas.addEventListener('pointerdown', ev => {
+  const p = lp(ev), d = hitDot(p);
+  if (d) { setInset(d, !insets[d].active); return; }
+  if (hitPiston(p)) { drag = { off: p.x - (FR.xr - S.w) }; canvas.setPointerCapture(ev.pointerId); return; }
+  if (hitPump(p)) pump();
+});
+canvas.addEventListener('pointermove', ev => {
+  const p = lp(ev);
+  if (drag) { setW(FR.xr - (p.x - drag.off)); canvas.style.cursor = 'ew-resize'; return; }
+  canvas.style.cursor = hitDot(p) || hitPump(p) ? 'pointer' : hitPiston(p) ? 'ew-resize' : 'default';
+});
+const endDrag = () => { drag = null; };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+
+/* ------------------------------------------------------------------ *
+ *  Main loop
+ * ------------------------------------------------------------------ */
+const bins = []; let binAcc = 0, binT = 0;
+function stepAll(dt) {
+  if (Math.abs(S.heat) > 0.03) setT(S.T + S.heat * 160 * dt);
+  for (const ins of insetList) if (ins.active) ins.step(dt);
+  const h = insets.wall.hits; insets.wall.hits = 0;
+  if (insets.wall.active) {
+    S.count += h; binAcc += h; binT += dt;
+    if (binT >= 0.5) { bins.push(binAcc); if (bins.length > 10) bins.shift(); binAcc = 0; binT = 0; S.rate = bins.reduce((a, b) => a + b, 0) / (bins.length * 0.5); }
+  }
+}
+let last = performance.now(), acc = 0, uiT = 0;
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (S.playing) {
+    acc += dt; let n = 0;
+    while (acc >= DT && n < 7) { stepAll(DT); acc -= DT; n++; }
+    if (acc > DT) acc = 0;
+  }
+  S.needle += (pressure() - S.needle) * (1 - Math.exp(-dt * 5));
+  S.pump = Math.max(0, S.pump - dt * 3.5);
+  if (document.activeElement !== tIn) tIn.value = Math.round(S.T);
+  uiT += dt; if (uiT > 0.25) { uiT = 0; counterUI(); }
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* ---- start ---- */
+nIn.value = S.N; tIn.value = S.T; vol.value = S.w;
+setPlaying(true); readouts(); counterUI();
+insets.bulk.init();
+fit();
+new ResizeObserver(fit).observe(wrap);
+window.addEventListener('resize', fit);
+S.needle = pressure();
+requestAnimationFrame(frame);
+
+window.__gas = { S, insets, stepAll, pressure, rho, setN, setT, setW, setInset, DT };   // handy for debugging in the console
+})();
+</script>
+</body>
+</html>
